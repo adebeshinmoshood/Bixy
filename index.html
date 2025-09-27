@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Video Upload (Admin Only)</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Georgia', serif;
+      background: url('https://www.transparenttextures.com/patterns/wood-pattern.png');
+      background-size: cover;
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .upload-container {
+      background: rgba(255, 248, 240, 0.9);
+      border-radius: 18px;
+      padding: 32px;
+      max-width: 500px;
+      width: 90%;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+      border: 2px solid rgba(100, 70, 40, 0.4);
+      margin-top: 30px;
+      display: none; /* Hidden until admin */
+    }
+
+    .upload-container h2 {
+      color: #3b2f2f;
+      font-size: 24px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .upload-container input[type="file"] {
+      width: 100%;
+      padding: 12px;
+      border: 2px solid #8b5e3c;
+      border-radius: 10px;
+      background: #fffdf9;
+      color: #3b2f2f;
+      font-size: 16px;
+      margin-bottom: 20px;
+    }
+
+    .upload-container button {
+      background: linear-gradient(145deg, #8b5e3c, #6f4e37);
+      color: #fff;
+      border: none;
+      padding: 12px 24px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      width: 100%;
+    }
+
+    .upload-container button:hover {
+      background: linear-gradient(145deg, #6f4e37, #8b5e3c);
+      transform: scale(1.03);
+    }
+
+    .progress-bar {
+      height: 12px;
+      border-radius: 8px;
+      background: #d9c6b0;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #5a8b3c, #3b6f2f);
+      transition: width 0.2s ease;
+    }
+
+    .videos-container {
+      margin-top: 40px;
+      width: 100%;
+      max-width: 700px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .video-card {
+      background: rgba(255, 248, 240, 0.9);
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+      border-left: 6px solid #8b5e3c;
+    }
+
+    .video-card video {
+      width: 100%;
+      border-radius: 12px;
+      margin-top: 10px;
+    }
+
+    .video-card h3 {
+      margin: 0;
+      color: #3b2f2f;
+    }
+  </style>
+</head>
+<body>
+  <div class="upload-container" id="uploadBox">
+    <h2>Upload Video (Admin Only)</h2>
+    <input type="file" id="videoUpload" accept="video/*" />
+    <button id="uploadBtn">Upload</button>
+    <div class="progress-bar"><div class="progress-bar-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="videos-container" id="videosList"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getStorage, ref, uploadBytesResumable, getDownloadURL, listAll } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+    // Your Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRsL0sgeO3pAFF0kb_yd4sHjNg6MLGHbU",
+      authDomain: "bixy-8a258.firebaseapp.com",
+      projectId: "bixy-8a258",
+      storageBucket: "bixy-8a258.appspot.com",
+      messagingSenderId: "242811679769",
+      appId: "1:242811679769:web:2dac943655c6659b1d2688",
+      measurementId: "G-7JMRZF8H52"
+    };
+
+    // Init Firebase
+    const app = initializeApp(firebaseConfig);
+    const storage = getStorage(app);
+
+    // Admin check
+    let isAdmin = false;
+    if (window.location.search.includes("Adminxxx") || localStorage.getItem("isAdmin") === "true") {
+      let pwd = localStorage.getItem("isAdmin") === "true" ? "mysecretadmin" : prompt("Enter admin password:");
+      if (pwd === "mysecretadmin") {
+        isAdmin = true;
+        localStorage.setItem("isAdmin", "true");
+        document.getElementById("uploadBox").style.display = "block"; // show uploader
+      } else {
+        localStorage.removeItem("isAdmin");
+      }
+    }
+
+    const uploadBtn = document.getElementById("uploadBtn");
+    const videoUpload = document.getElementById("videoUpload");
+    const progressFill = document.getElementById("progressFill");
+    const videosList = document.getElementById("videosList");
+
+    // Upload video
+    if (isAdmin) {
+      uploadBtn.addEventListener("click", () => {
+        const file = videoUpload.files[0];
+        if (!file) {
+          alert("Select a video file first!");
+          return;
+        }
+
+        const storageRef = ref(storage, "videos/" + Date.now() + "-" + file.name);
+        const uploadTask = uploadBytesResumable(storageRef, file);
+
+        uploadTask.on("state_changed",
+          (snapshot) => {
+            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+            progressFill.style.width = progress + "%";
+          },
+          (error) => {
+            console.error("Upload error:", error);
+            alert("Upload failed.");
+          },
+          () => {
+            getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
+              displayVideo(downloadURL, file.name);
+            });
+          }
+        );
+      });
+    }
+
+    // Display videos (list all in "videos/")
+    async function loadVideos() {
+      const listRef = ref(storage, "videos/");
+      const res = await listAll(listRef);
+      res.items.forEach(async (itemRef) => {
+        const url = await getDownloadURL(itemRef);
+        displayVideo(url, itemRef.name);
+      });
+    }
+
+    function displayVideo(url, name) {
+      const card = document.createElement("div");
+      card.className = "video-card";
+      card.innerHTML = `
+        <h3>${name}</h3>
+        <video controls src="${url}"></video>
+      `;
+      videosList.prepend(card);
+    }
+
+    // Load existing on start
+    loadVideos();
+  </script>
+</body>
+</html>
+
